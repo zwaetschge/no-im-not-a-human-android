@@ -1,0 +1,114 @@
+# Clean-room Lazy JIT ARM64 Android APK builder (ZERO copyrighted game files, ZERO secrets).
+#
+# Builds the ~3.8 MiB Lazy JIT APK (`NoImNotAHuman-Android-Lazy-<ver>.apk`) containing ONLY
+# open-source engine code (Cranelift ARM64 JIT + Win64-to-POSIX runtime + DXVK Native 1.9.2b +
+# SDL3 + Android Launcher & SAF/ZIP64 importer). Users supply their own legally owned PC copy
+# of "No, I'm not a Human" on their Android device at runtime.
+name: Build Lazy JIT APK (Clean-Room)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Also publish/update a GitHub Release with the clean-room Lazy APK'
+        type: boolean
+        required: false
+        default: false
+      release_tag:
+        description: 'Release tag name when publish_release=true (e.g. v0.2.0)'
+        required: false
+        default: 'v0.2.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-lazy-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run clean-tree audit (zero copyrighted game bytes)
+        run: python3 -B scripts/audit-clean-tree.py
+
+      - name: Install host build tools (glslang, spirv-tools, ninja)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            glslang-tools spirv-tools ninja-build unzip curl
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Rust + aarch64-linux-android target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cache Cargo registry and target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            jit/target
+          key: ${{ runner.os }}-cargo-lazy-${{ hashFiles('jit/Cargo.lock') }}
+
+      - name: Install Android SDK components (NDK 27.3.13750724 + CMake 3.31.6)
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_SDK=$SDK" >> "$GITHUB_ENV"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-35" "build-tools;35.0.0" \
+            "ndk;27.3.13750724" "cmake;3.31.6"
+
+      - name: Build clean-room Lazy JIT APK
+        env:
+          JOBS: '4'
+        run: |
+          sh tools/build.sh --lazy
+          VER=$(grep -o 'versionName = "[^"]*"' android/app/build.gradle.kts | cut -d'"' -f2)
+          APK="out/NoImNotAHuman-Android-Lazy-$VER.apk"
+          "$ANDROID_SDK/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | tee out/apksigner_verify.txt
+          (cd out && sha256sum "NoImNotAHuman-Android-Lazy-$VER.apk" > SHA256SUMS.txt)
+          ls -lh "$APK" out/SHA256SUMS.txt
+          cat out/SHA256SUMS.txt
+          echo "APK_PATH=$APK" >> "$GITHUB_ENV"
+
+      - name: Upload Lazy JIT APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: noimnotahuman-android-lazy-apk
+          path: |
+            out/NoImNotAHuman-Android-Lazy-*.apk
+            out/SHA256SUMS.txt
+            out/apksigner_verify.txt
+          retention-days: 30
+
+      - name: Publish Clean-Room Lazy JIT Release
+        if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.publish_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
+            TAG="${{ github.ref_name }}"
+          else
+            TAG="${{ github.event.inputs.release_tag || 'v0.2.0' }}"
+          fi
+          NOTES="Clean-room **Lazy JIT Edition** (~3.8 MiB, zero copyrighted game files or lifted code). Install on Android (\`arm64-v8a\`), import your legally owned PC copy of *No, I'm not a Human* (v1.3.19) in the launcher, and play — x86-64 functions compile on-device via Cranelift ARM64 JIT into a persistent disk cache."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_PATH" out/SHA256SUMS.txt --clobber
+          else
+            gh release create "$TAG" "$APK_PATH" out/SHA256SUMS.txt \
+              --title "No, I'm not a Human — Android Lazy JIT ($TAG)" \
+              --notes "$NOTES"
+          fi

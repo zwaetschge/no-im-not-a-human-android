@@ -1,0 +1,15 @@
+# Units with huge single functions (>18k lines) or >30 MB generated C: -O1/-O2 takes 10-30 min, -O0 takes seconds
+UnityPlayer/recomp_funcs_0049
+UnityPlayer/recomp_funcs_0105
+UnityPlayer/recomp_funcs_0129
+UnityPlayer/recomp_funcs_0135
+UnityPlayer/recomp_funcs_0140
+UnityPlayer/recomp_funcs_0141
+UnityPlayer/recomp_funcs_0143
+GameAssembly/recomp_funcs_0252
+GameAssembly/recomp_funcs_0253
+GameAssembly/recomp_funcs_0254
+GameAssembly/recomp_funcs_0255
+GameAssembly/recomp_funcs_0256
+GameAssembly/recomp_funcs_0444
+GameAssembly/recomp_funcs_0472
