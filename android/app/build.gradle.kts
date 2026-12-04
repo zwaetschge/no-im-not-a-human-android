@@ -9,8 +9,8 @@ android {
         applicationId = "ch.plum.noimnotahuman"
         minSdk = 29
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.2.0"
+        versionCode = 4
+        versionName = "0.2.1"
         ndk { abiFilters += "arm64-v8a" }
         val isLazy = System.getenv("NINAH_LAZY_JIT") == "1"
         buildConfigField("boolean", "LAZY_JIT", isLazy.toString())

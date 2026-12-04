@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">No, I\'m not a Human</string>
+    <string name="launcher_title">NO, I\'M NOT A HUMAN</string>
+    <string name="launcher_subtitle_lazy">On-Device Lazy JIT (Cranelift ARM64) · Clean-Room Edition v%1$s</string>
+    <string name="launcher_subtitle_aot">Static Recompilation (AOT) for Android · v%1$s</string>
+
+    <string name="btn_play">Play</string>
+    <string name="btn_pick_folder">Choose Folder</string>
+    <string name="btn_pick_pack">Choose Data Pack (ZIP)</string>
+
+    <string name="opt_full_res">Full screen resolution (sharper; otherwise max. %1$d px wide)</string>
+    <string name="launcher_help">Requires the folder of your own PC installation of “No, I\'m not a Human” (with NoImNotAHuman.exe, UnityPlayer.dll, GameAssembly.dll, baselib.dll, and NoImNotAHuman_Data; about 1.2 GB). Either select the game folder via “Choose Folder”, copy it over USB to\n%1$s\n, or place a ZIP data pack in\n%2$s\n(unpacked automatically on next launch) or open it via “Choose Data Pack (ZIP)”.\n\nSaves and settings: %3$s</string>
+
+    <string name="source_imported">imported</string>
+    <string name="source_hub">from Plum Hub</string>
+    <string name="status_found">Game data found (%1$s).</string>
+    <string name="status_found_jit_cached">Game data found (%1$s) · JIT cache: %2$.1f MB.</string>
+    <string name="status_found_jit_cold">Game data found (%1$s) · JIT cache will be built on first launch.</string>
+    <string name="status_missing">No game data yet. Please import.</string>
+    <string name="status_ready_suffix">%1$s Ready to play.</string>
+
+    <string name="progress_speed">" (%1$.0f MB/s)"</string>
+    <string name="status_unpacking">Unpacking data pack: %1$s … %2$.2f / %3$.2f GB%4$s</string>
+    <string name="status_copying">Copying %1$s … %2$.2f / %3$.2f GB%4$s</string>
+
+    <string name="err_pack_unreadable">Data pack cannot be read.</string>
+    <string name="err_pack_unreadable_detail">Data pack cannot be read: %1$s</string>
+    <string name="err_missing_exe_dir">NoImNotAHuman.exe is missing in this folder. Choose the folder of your PC installation.</string>
+    <string name="err_no_space">Not enough free storage: %1$.1f GB needed, %2$.1f GB free.</string>
+    <string name="err_import_cancelled">Import cancelled.</string>
+    <string name="err_wrong_version">%1$s is from a different game version (SHA-256 %2$s…).</string>
+    <string name="msg_import_done">Import complete: %1$d files, %2$.2f GB.</string>
+    <string name="err_import_failed">Import failed: %1$s</string>
+
+    <string name="err_unpack_failed">Unpacking failed: %1$s</string>
+    <string name="err_pack_missing_exe">The data pack does not contain NoImNotAHuman.exe.</string>
+    <string name="err_no_space_unpack">Not enough free storage to unpack: %1$.1f GB needed, %2$.1f GB free.</string>
+    <string name="err_unpack_cancelled">Unpacking cancelled.</string>
+    <string name="err_pack_incomplete">The data pack is incomplete.</string>
+    <string name="msg_unpack_done">Data pack unpacked: %1$.2f GB.</string>
+
+    <string name="err_zip_eof">unexpected end of file in ZIP</string>
+    <string name="err_zip_too_small">File too small for ZIP</string>
+    <string name="err_zip_no_cd">No ZIP directory found</string>
+    <string name="err_zip64_header">Invalid ZIP64 header</string>
+    <string name="err_zip_cd_too_large">ZIP directory too large: %1$d</string>
+    <string name="err_zip_bad_entry">Corrupt ZIP entry at offset %1$d</string>
+    <string name="err_zip_bad_local_header">Corrupt ZIP local header for %1$s</string>
+    <string name="err_zip_unsupported_method">Unsupported ZIP compression (%1$d) for %2$s</string>
+    <string name="err_cancelled_short">cancelled</string>
+    <string name="err_cannot_write">cannot write: %1$s</string>
+</resources>

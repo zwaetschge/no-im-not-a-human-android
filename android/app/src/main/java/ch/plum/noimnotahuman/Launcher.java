@@ -19,7 +19,6 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.File;
-import java.util.Locale;
 
 /** Start screen: where the game data is, importing it, and starting the game. */
 public class Launcher extends Activity {
@@ -64,15 +63,15 @@ public class Launcher extends Activity {
         col.setBackgroundColor(Color.rgb(16, 20, 18));
 
         TextView title = new TextView(this);
-        title.setText("NO, I'M NOT A HUMAN");
+        title.setText(R.string.launcher_title);
         title.setTextColor(Color.rgb(218, 200, 140));
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         col.addView(title);
         TextView sub = new TextView(this);
-        sub.setText(BuildConfig.LAZY_JIT
-                ? "On-Device Lazy JIT (Cranelift ARM64) · Clean-Room Edition v" + BuildConfig.VERSION_NAME
-                : "Statische Rekompilierung (AOT) für Android · v" + BuildConfig.VERSION_NAME);
+        sub.setText(getString(BuildConfig.LAZY_JIT
+                ? R.string.launcher_subtitle_lazy
+                : R.string.launcher_subtitle_aot, BuildConfig.VERSION_NAME));
         sub.setTextColor(Color.rgb(165, 180, 168));
         sub.setPadding(0, 0, 0, dp(20));
         col.addView(sub);
@@ -91,13 +90,13 @@ public class Launcher extends Activity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(0, dp(12), 0, 0);
         play = new Button(this);
-        play.setText("Spielen");
+        play.setText(R.string.btn_play);
         play.setOnClickListener(v -> startGame());
         importBtn = new Button(this);
-        importBtn.setText("Ordner wählen");
+        importBtn.setText(R.string.btn_pick_folder);
         importBtn.setOnClickListener(v -> pickFolder());
         packBtn = new Button(this);
-        packBtn.setText("Datenpaket (ZIP) wählen");
+        packBtn.setText(R.string.btn_pick_pack);
         packBtn.setOnClickListener(v -> pickPack());
         LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         row.addView(play, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.8f));
@@ -106,7 +105,7 @@ public class Launcher extends Activity {
         col.addView(row);
 
         CheckBox fullRes = new CheckBox(this);
-        fullRes.setText("Volle Bildschirmauflösung (schärfer; sonst max. " + GameActivity.RENDER_MAX + " px Breite)");
+        fullRes.setText(getString(R.string.opt_full_res, GameActivity.RENDER_MAX));
         fullRes.setTextColor(Color.rgb(230, 232, 228));
         fullRes.setPadding(dp(4), dp(12), 0, 0);
         fullRes.setChecked(getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(PREF_FULL_RES, false));
@@ -118,13 +117,10 @@ public class Launcher extends Activity {
         help.setTextColor(Color.rgb(150, 165, 154));
         help.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         help.setPadding(0, dp(20), 0, 0);
-        help.setText("Benötigt wird der Ordner deiner eigenen PC-Installation von „No, I'm not a Human“ "
-                + "(mit NoImNotAHuman.exe, UnityPlayer.dll, GameAssembly.dll, baselib.dll und NoImNotAHuman_Data; etwa 1,2 GB). "
-                + "Entweder über „Ordner wählen“ den Spielordner wählen, ihn per USB nach\n"
-                + importDir(this).getAbsolutePath() + "\nkopieren, oder ein ZIP-Datenpaket in\n"
-                + (obbDir(this) != null ? obbDir(this).getAbsolutePath() : "Android/obb/ch.plum.noimnotahuman")
-                + " ablegen (wird beim nächsten Öffnen automatisch entpackt) bzw. über „Datenpaket (ZIP) wählen“ öffnen."
-                + "\n\nSpielstände und Einstellungen: " + userDir(this).getAbsolutePath());
+        help.setText(getString(R.string.launcher_help,
+                importDir(this).getAbsolutePath(),
+                obbDir(this) != null ? obbDir(this).getAbsolutePath() : "Android/obb/ch.plum.noimnotahuman",
+                userDir(this).getAbsolutePath()));
         col.addView(help);
 
         ScrollView sv = new ScrollView(this);
@@ -146,18 +142,18 @@ public class Launcher extends Activity {
         if (pack != null && importer == null) { unpack(pack, pack::delete); return; }
         play.setEnabled(ok);
         if (ok) {
-            String src = gameDir(this).equals(importDir(this)) ? "importiert" : "von Plum Hub";
+            String src = getString(gameDir(this).equals(importDir(this))
+                    ? R.string.source_imported : R.string.source_hub);
             if (BuildConfig.LAZY_JIT) {
                 long cacheBytes = jitCacheBytes();
-                String cacheInfo = cacheBytes > 0
-                        ? String.format(Locale.ROOT, " · JIT-Cache: %.1f MB", cacheBytes / 1048576.0)
-                        : " · JIT-Cache wird beim ersten Start aufgebaut";
-                status.setText("Spieldaten gefunden (" + src + ")" + cacheInfo + ".");
+                status.setText(cacheBytes > 0
+                        ? getString(R.string.status_found_jit_cached, src, cacheBytes / 1048576.0)
+                        : getString(R.string.status_found_jit_cold, src));
             } else {
-                status.setText(String.format(Locale.ROOT, "Spieldaten gefunden (%s).", src));
+                status.setText(getString(R.string.status_found, src));
             }
         } else {
-            status.setText("Noch keine Spieldaten. Bitte importieren.");
+            status.setText(R.string.status_missing);
         }
     }
 
@@ -175,10 +171,10 @@ public class Launcher extends Activity {
         importBtn.setEnabled(false);
         packBtn.setEnabled(false);
         bar.setVisibility(View.VISIBLE);
-        importer = new GameImporter(getContentResolver(), obbDir(this), (file, done, total, bps) -> ui.post(() -> {
+        importer = new GameImporter(this, obbDir(this), (file, done, total, bps) -> ui.post(() -> {
             bar.setProgress(total > 0 ? (int) (done * 1000 / total) : 0);
-            status.setText(String.format(Locale.ROOT, "Entpacke Datenpaket: %s … %.2f / %.2f GB%s", file, done / 1e9, total / 1e9,
-                    bps > 0 ? String.format(Locale.ROOT, " (%.0f MB/s)", bps / 1e6) : ""));
+            String speed = bps > 0 ? getString(R.string.progress_speed, bps / 1e6) : "";
+            status.setText(getString(R.string.status_unpacking, file, done / 1e9, total / 1e9, speed));
         }));
         final GameImporter imp = importer;
         final android.os.ParcelFileDescriptor pfd = packFd;
@@ -188,7 +184,7 @@ public class Launcher extends Activity {
                 try (java.io.FileInputStream fis = new java.io.FileInputStream(pfd.getFileDescriptor())) {
                     r = imp.extractPack(fis.getChannel(), afterwards);
                 } catch (Exception e) {
-                    r = new GameImporter.Result(false, "Entpacken fehlgeschlagen: " + e.getMessage());
+                    r = new GameImporter.Result(false, getString(R.string.err_unpack_failed, e.getMessage()));
                 }
             } else {
                 r = imp.extractPack(pack, afterwards);
@@ -202,7 +198,7 @@ public class Launcher extends Activity {
                 packBtn.setEnabled(true);
                 boolean ok = GameImporter.installed(gameDir(this));
                 play.setEnabled(ok);
-                status.setText(ok ? res.message + " Bereit zum Spielen." : res.message);
+                status.setText(ok ? getString(R.string.status_ready_suffix, res.message) : res.message);
             });
         }, "unpack").start();
     }
@@ -230,12 +226,12 @@ public class Launcher extends Activity {
             Uri doc = data.getData();
             try {
                 packFd = getContentResolver().openFileDescriptor(doc, "r");
-                if (packFd == null) { status.setText("Datenpaket nicht lesbar."); return; }
+                if (packFd == null) { status.setText(R.string.err_pack_unreadable); return; }
                 unpack(null, () -> {
                     try { android.provider.DocumentsContract.deleteDocument(getContentResolver(), doc); } catch (Exception ignored) { }
                 });
             } catch (Exception e) {
-                status.setText("Datenpaket nicht lesbar: " + e.getMessage());
+                status.setText(getString(R.string.err_pack_unreadable_detail, e.getMessage()));
             }
             return;
         }
@@ -243,11 +239,12 @@ public class Launcher extends Activity {
         Uri tree = data.getData();
         play.setEnabled(false);
         importBtn.setEnabled(false);
+        packBtn.setEnabled(false);
         bar.setVisibility(View.VISIBLE);
-        importer = new GameImporter(getContentResolver(), importDir(this), (file, done, total, bps) -> ui.post(() -> {
+        importer = new GameImporter(this, importDir(this), (file, done, total, bps) -> ui.post(() -> {
             bar.setProgress(total > 0 ? (int) (done * 1000 / total) : 0);
-            status.setText(String.format(Locale.ROOT, "Kopiere %s … %.2f / %.2f GB%s", file, done / 1e9, total / 1e9,
-                    bps > 0 ? String.format(Locale.ROOT, " (%.0f MB/s)", bps / 1e6) : ""));
+            String speed = bps > 0 ? getString(R.string.progress_speed, bps / 1e6) : "";
+            status.setText(getString(R.string.status_copying, file, done / 1e9, total / 1e9, speed));
         }));
         new Thread(() -> {
             GameImporter.Result r = importer.importTree(tree);
@@ -255,9 +252,10 @@ public class Launcher extends Activity {
                 importer = null;
                 bar.setVisibility(View.GONE);
                 importBtn.setEnabled(true);
+                packBtn.setEnabled(true);
                 refresh();
                 if (!r.ok || !GameImporter.installed(gameDir(this))) status.setText(r.message);
-                else status.setText(r.message + " Bereit zum Spielen.");
+                else status.setText(getString(R.string.status_ready_suffix, r.message));
             });
         }, "import").start();
     }

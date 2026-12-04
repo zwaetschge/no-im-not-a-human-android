@@ -25,3 +25,4 @@
 - **Never commit copyrighted game files or build outputs**: `ref/`, `gen/`, `build/`, `work/`, `third_party/`, `out/`, `jit/target/`, `*.apk`, `*.so`, `*.keystore` are gitignored.
 - **Clean-tree audit**: Run `python3 scripts/audit-clean-tree.py` before every release; it must pass with 0 findings.
 - **Reproducible Docker builds**: `./build.sh --lazy` builds the clean-room Lazy JIT APK (no PC files required); `./build.sh "/path/to/No, I'm not a Human"` builds the local Expert AOT APK.
+- **Launcher localization (EN/DE)**: All Android launcher UI texts (including importer/error messages) must be localized in English (`res/values/strings.xml`, default) and German (`res/values-de/strings.xml`) following the Android system language; never hardcode single-language UI strings in Java/Kotlin.
