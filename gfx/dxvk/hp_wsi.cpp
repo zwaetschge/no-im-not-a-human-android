@@ -54,9 +54,17 @@ bool have_target() {
     return g_display != nullptr && g_xwindow != 0;
 #endif
 }
+static std::atomic<PFN_vkGetInstanceProcAddr> g_vk_gipa{nullptr};
 }
 
 extern "C" {
+void dxvkAndroidSetInstanceProcAddr(PFN_vkGetInstanceProcAddr entry) {
+    g_vk_gipa.store(entry, std::memory_order_release);
+}
+PFN_vkGetInstanceProcAddr dxvkAndroidGetInstanceProcAddr(void) {
+    auto fn = g_vk_gipa.load(std::memory_order_acquire);
+    return fn ? fn : vkGetInstanceProcAddr;
+}
 void hp_wsi_get_screen(uint32_t* w, uint32_t* h) { std::lock_guard<std::mutex> l(g_mu); if (w) *w = g_screen_w; if (h) *h = g_screen_h; }
 void* hp_wsi_window_handle(void) { std::lock_guard<std::mutex> l(g_mu); return g_handle; }
 
@@ -183,7 +191,7 @@ VkResult createSurface(HWND window, const Rc<vk::InstanceFn>& vki, VkSurfaceKHR*
     if (!have_target()) return VK_ERROR_SURFACE_LOST_KHR;
 #ifdef __ANDROID__
     (void)window;
-    auto create = reinterpret_cast<PFN_vkCreateAndroidSurfaceKHR>(vkGetInstanceProcAddr(vki->instance(), "vkCreateAndroidSurfaceKHR"));
+    auto create = reinterpret_cast<PFN_vkCreateAndroidSurfaceKHR>(dxvkAndroidGetInstanceProcAddr()(vki->instance(), "vkCreateAndroidSurfaceKHR"));
     if (!create) return VK_ERROR_EXTENSION_NOT_PRESENT;
     VkAndroidSurfaceCreateInfoKHR info{VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR};
     info.window = g_window;

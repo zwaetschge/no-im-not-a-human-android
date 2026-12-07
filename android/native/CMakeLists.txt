@@ -20,6 +20,12 @@ add_subdirectory(${ROOT}/third_party/SDL3-3.2.12 sdl3)
 # DXVK native 1.9.2b (d3d11 + dxgi), Android WSI
 add_subdirectory(${ROOT}/gfx/dxvk dxvk)
 
+set(ADRENO_DIR "")
+if(EXISTS ${ROOT}/third_party/libadrenotools/CMakeLists.txt)
+  set(ADRENO_DIR ${ROOT}/third_party/libadrenotools)
+  add_subdirectory(${ADRENO_DIR} adrenotools)
+endif()
+
 set(GUEST_OBJS)
 set(EXTRA_RT_SRCS)
 if(NOT W64_LAZY_JIT)
@@ -46,7 +52,7 @@ if(NOT W64_LAZY_JIT)
 endif()
 
 file(GLOB RT_SOURCES CONFIGURE_DEPENDS ${ROOT}/runtime/src/*.c)
-add_library(main SHARED ${CMAKE_CURRENT_SOURCE_DIR}/android_main.c ${RT_SOURCES} ${ROOT}/runtime/include/eh64.c
+add_library(main SHARED ${CMAKE_CURRENT_SOURCE_DIR}/android_main.c ${CMAKE_CURRENT_SOURCE_DIR}/vk_driver.cpp ${RT_SOURCES} ${ROOT}/runtime/include/eh64.c
     ${EXTRA_RT_SRCS} ${ROOT}/gfx/hp_d3d11.cpp ${GUEST_OBJS})
 target_include_directories(main PRIVATE ${ROOT}/runtime/include ${ROOT}/runtime/src)
 if(W64_LAZY_JIT)
@@ -55,7 +61,12 @@ endif()
 # -fsigned-char: plain char is unsigned on arm64 but signed on the x86 host the runtime is developed on.
 target_compile_options(main PRIVATE $<$<COMPILE_LANGUAGE:C>:-O2 -g -fwrapv -fno-strict-aliasing -ffp-contract=off -fsigned-char -Wno-unused-function>
     $<$<COMPILE_LANGUAGE:CXX>:-O2 -std=c++17 -w>)
-target_link_libraries(main PRIVATE SDL3::SDL3-shared hp_dxvk vulkan log android m)
+target_link_libraries(main PRIVATE SDL3::SDL3-shared hp_dxvk vulkan log android mediandk m)
+if(ADRENO_DIR)
+  target_compile_definitions(main PRIVATE NINAH_ADRENOTOOLS=1)
+  target_link_libraries(main PRIVATE adrenotools)
+  target_link_options(main PRIVATE "-Wl,--exclude-libs,libadrenotools.a:liblinkernsbypass.a")
+endif()
 if(W64_LAZY_JIT)
   target_link_libraries(main PRIVATE "${NINAH_JIT_LIB}" dl)
 endif()

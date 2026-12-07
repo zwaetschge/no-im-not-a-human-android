@@ -39,6 +39,12 @@ public class GameActivity extends SDLActivity {
         if (mLayout != null)
             mLayout.addView(new PadView(this), new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         SharedPreferences prefs = getSharedPreferences(Launcher.PREFS, MODE_PRIVATE);
+        VulkanDriverManager.Config vkCfg = VulkanDriverManager.load(this, Launcher.PREFS);
+        nativeSetenv("NINAH_VK_DRIVER", vkCfg.mode);
+        nativeSetenv("NINAH_VK_DRIVER_DIR", vkCfg.dir);
+        nativeSetenv("NINAH_VK_DRIVER_LIB", vkCfg.lib);
+        nativeSetenv("NINAH_VK_DRIVER_NAME", vkCfg.name);
+        nativeSetenv("NINAH_VK_TEMP_DIR", VulkanDriverManager.tempDir(this).getAbsolutePath());
         if (prefs.getBoolean(Launcher.PREF_FULL_RES, false)) return;
         DisplayMetrics dm = new DisplayMetrics();
         getWindowManager().getDefaultDisplay().getRealMetrics(dm);

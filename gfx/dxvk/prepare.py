@@ -57,6 +57,12 @@ replace("src/util/log/log.cpp", "        std::cerr << prefix << line << std::end
         "        std::cerr << prefix << line << std::endl;\n        if (hp_dxvk_log) hp_dxvk_log(int(level), line.c_str());\n")
 
 # ---- Android presents landscape images as SUBOPTIMAL every frame ----------
+replace("src/vulkan/vulkan_loader.cpp",
+        "  static const PFN_vkGetInstanceProcAddr GetInstanceProcAddr = vkGetInstanceProcAddr;",
+        "  extern \"C\" PFN_vkGetInstanceProcAddr dxvkAndroidGetInstanceProcAddr();\n"
+        "  static PFN_vkVoidFunction GetInstanceProcAddr(VkInstance instance, const char* name) {\n"
+        "    return dxvkAndroidGetInstanceProcAddr()(instance, name);\n"
+        "  }")
 replace("src/d3d11/d3d11_swapchain.cpp",
         "    if (status != VK_SUCCESS)\n      RecreateSwapChain(m_vsync);",
         "    if (status != VK_SUCCESS && status != VK_SUBOPTIMAL_KHR)\n      RecreateSwapChain(m_vsync);")

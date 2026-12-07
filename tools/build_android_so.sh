@@ -19,7 +19,9 @@ fi
 mkdir -p $BD
 $CMAKE -S $ROOT/android/native -B $BD -G Ninja -DCMAKE_MAKE_PROGRAM=$SDK/cmake/3.31.6/bin/ninja \
   -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 \
-  -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release $EXTRA_CMAKE "-DGUEST_OPT=${GUEST_OPT:--O2;-march=armv8.2-a}" > $BD.cmake.log 2>&1 || { tail -30 $BD.cmake.log; exit 1; }
+  -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release $EXTRA_CMAKE \
+  "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384" \
+  "-DGUEST_OPT=${GUEST_OPT:--O2;-march=armv8.2-a}" > $BD.cmake.log 2>&1 || { tail -30 $BD.cmake.log; exit 1; }
 if [ $# -gt 0 ]; then $SDK/cmake/3.31.6/bin/ninja -C $BD -j${JOBS:-14} "$@"; exit $?; fi
 $SDK/cmake/3.31.6/bin/ninja -C $BD -j${JOBS:-14}
 J=$ROOT/android/app/src/main/jniLibs/arm64-v8a
@@ -31,4 +33,11 @@ else
   $S --strip-debug -o $J/libmain.so $BD/libmain.so
 fi
 $S --strip-unneeded -o $J/libSDL3.so $(find $BD -name libSDL3.so | head -1)
+if [ -d "$BD/adrenotools" ]; then
+  $SDK/cmake/3.31.6/bin/ninja -C $BD -j${JOBS:-14} main_hook file_redirect_hook gsl_alloc_hook hook_impl
+  for h in libmain_hook.so libfile_redirect_hook.so libgsl_alloc_hook.so libhook_impl.so; do
+    SRC=$(find "$BD/adrenotools" -name "$h" | head -n1)
+    [ -n "$SRC" ] && $S --strip-unneeded -o "$J/$h" "$SRC"
+  done
+fi
 ls -lh $J

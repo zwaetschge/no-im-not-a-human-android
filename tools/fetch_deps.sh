@@ -32,4 +32,9 @@ fi
   tar xzf dl/SDL3-3.2.12.tar.gz
 }
 
+if [ ! -f libadrenotools/CMakeLists.txt ]; then
+  git clone -q --depth 1 --recursive https://github.com/bylaws/libadrenotools.git libadrenotools
+  echo "libadrenotools ready"
+fi
+
 echo "third_party ready"

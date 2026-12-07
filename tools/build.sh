@@ -105,6 +105,17 @@ else
   OUT="out/NoImNotAHuman-Android-AOT-$VER.apk"
 fi
 cp android/app/build/outputs/apk/release/app-release.apk "$OUT"
+BT=$(ls -d "$SDK"/build-tools/* 2>/dev/null | sort -V | tail -n 1 || true)
+if [ -n "$BT" ] && [ -x "$BT/zipalign" ] && [ -x "$BT/apksigner" ]; then
+  "$BT/zipalign" -P 16 -f 4 "$OUT" "$OUT.aligned"
+  "$BT/apksigner" sign --v2-signing-enabled true --v3-signing-enabled true --v4-signing-enabled false \
+    --ks "$NINAH_KEYSTORE" --ks-pass "pass:$NINAH_KEYSTORE_PASSWORD" \
+    --ks-key-alias "$NINAH_KEY_ALIAS" --key-pass "pass:$NINAH_KEY_PASSWORD" \
+    --out "$OUT" "$OUT.aligned"
+  rm -f "$OUT.aligned" "$OUT.idsig"
+  "$BT/zipalign" -c -P 16 4 "$OUT"
+  "$BT/apksigner" verify --verbose "$OUT" | head -n 10
+fi
 ls -lh "$OUT"
 sha256sum "$OUT"
 echo "done. Install with: adb install -r $OUT"

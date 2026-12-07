@@ -24,6 +24,9 @@ int hp_wsi_has_window(void);
 void hp_wsi_set_screen(uint32_t w, uint32_t h);
 void hp_wsi_pause(int paused, int wait_ms);
 void hp_dxvk_save_pipeline_cache(void) __attribute__((weak));
+void ninah_vk_load_driver(void);
+const char *ninah_vk_driver_summary(void);
+const char *ninah_vk_gpu_summary(void);
 void w64_user32_set_screen(int w, int h);
 void w64_user32_post_input(uint32_t msg, uint64_t wp, uint64_t lp);
 void w64_user32_key_state(int vk, int down);
@@ -307,6 +310,8 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char *argv[])
     if (getenv("W64_TRACE")) w64_trace = atoi(getenv("W64_TRACE"));
     { extern int g_eh_trace; if (getenv("W64_EH_TRACE")) g_eh_trace = 1; }
     if (chdir(w64_gamedir)) {}
+    ninah_vk_load_driver();
+    w64_log("[android] %s | GPU: %s", ninah_vk_driver_summary(), ninah_vk_gpu_summary());
 
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD)) { w64_log("[android] SDL_Init: %s", SDL_GetError()); return 1; }

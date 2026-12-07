@@ -1,33 +1,50 @@
 package ch.plum.noimnotahuman;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
+import android.widget.Spinner;
 import android.widget.TextView;
+import android.widget.Toast;
 
+import java.io.BufferedReader;
 import java.io.File;
+import java.io.InputStreamReader;
+import java.io.RandomAccessFile;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 /** Start screen: where the game data is, importing it, and starting the game. */
 public class Launcher extends Activity {
-    private static final int PICK_FOLDER = 1, PICK_PACK = 2;
+    private static final int PICK_FOLDER = 1, PICK_PACK = 2, PICK_VK_DRIVER = 3;
     static final String PREFS = "noimnotahuman";
     static final String PREF_FULL_RES = "full_res";
     private TextView status;
     private ProgressBar bar;
-    private Button play, importBtn, packBtn;
+    private Button play, importBtn, packBtn, vkImportBtn, vkRemoveBtn, copyLogBtn;
+    private Spinner vkSpinner;
+    private List<VulkanDriverManager.Option> vkOptions;
+    private boolean vkSpinnerBinding = false;
     private android.os.ParcelFileDescriptor packFd;
     private GameImporter importer;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -112,6 +129,47 @@ public class Launcher extends Activity {
         fullRes.setOnCheckedChangeListener((v, on) ->
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(PREF_FULL_RES, on).apply());
         col.addView(fullRes);
+
+        TextView vkLabel = new TextView(this);
+        vkLabel.setText(R.string.vk_section_title);
+        vkLabel.setTextColor(Color.rgb(218, 200, 140));
+        vkLabel.setTypeface(Typeface.DEFAULT_BOLD);
+        vkLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        vkLabel.setPadding(dp(4), dp(14), 0, dp(4));
+        col.addView(vkLabel);
+
+        vkSpinner = new Spinner(this);
+        vkSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, View view, int pos, long id) {
+                if (view instanceof TextView) ((TextView) view).setTextColor(Color.rgb(230, 232, 228));
+                if (vkSpinnerBinding || vkOptions == null || pos < 0 || pos >= vkOptions.size()) return;
+                VulkanDriverManager.setMode(Launcher.this, PREFS, vkOptions.get(pos).mode);
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) {}
+        });
+        col.addView(vkSpinner);
+
+        LinearLayout vkRow = new LinearLayout(this);
+        vkRow.setOrientation(LinearLayout.HORIZONTAL);
+        vkRow.setPadding(0, dp(6), 0, 0);
+        vkImportBtn = new Button(this);
+        vkImportBtn.setText(R.string.vk_btn_import);
+        vkImportBtn.setOnClickListener(v -> pickVulkanDriver());
+        vkRemoveBtn = new Button(this);
+        vkRemoveBtn.setText(R.string.vk_btn_remove);
+        vkRemoveBtn.setOnClickListener(v -> {
+            VulkanDriverManager.removeCustomDriver(this, PREFS);
+            refreshVulkanDriverUi();
+            status.setText(R.string.vk_status_removed);
+        });
+        copyLogBtn = new Button(this);
+        copyLogBtn.setText(R.string.btn_copy_log);
+        copyLogBtn.setOnClickListener(v -> copyDiagnosticLog());
+        vkRow.addView(vkImportBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f));
+        vkRow.addView(vkRemoveBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f));
+        vkRow.addView(copyLogBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.8f));
+        col.addView(vkRow);
+        refreshVulkanDriverUi();
 
         TextView help = new TextView(this);
         help.setTextColor(Color.rgb(150, 165, 154));
@@ -207,6 +265,72 @@ public class Launcher extends Activity {
         startActivity(new Intent(this, GameActivity.class));
     }
 
+    private void refreshVulkanDriverUi() {
+        VulkanDriverManager.Config cfg = VulkanDriverManager.load(this, PREFS);
+        vkOptions = VulkanDriverManager.buildOptions(this, cfg);
+        String[] labels = new String[vkOptions.size()];
+        int sel = 0;
+        for (int i = 0; i < vkOptions.size(); i++) {
+            labels[i] = vkOptions.get(i).label;
+            if (vkOptions.get(i).mode.equals(cfg.mode)) sel = i;
+        }
+        vkSpinnerBinding = true;
+        ArrayAdapter<String> ad = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, labels);
+        ad.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        vkSpinner.setAdapter(ad);
+        vkSpinner.setSelection(sel, false);
+        vkSpinnerBinding = false;
+        vkRemoveBtn.setEnabled(VulkanDriverManager.hasCustomDriver(cfg));
+    }
+
+    private void pickVulkanDriver() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("*/*");
+        startActivityForResult(i, PICK_VK_DRIVER);
+    }
+
+    private void copyDiagnosticLog() {
+        SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        VulkanDriverManager.Config cfg = VulkanDriverManager.load(this, PREFS);
+        StringBuilder sb = new StringBuilder();
+        sb.append("=== No, I'm not a Human Android Diagnostic Header ===\n");
+        sb.append("APK: v").append(BuildConfig.VERSION_NAME).append(" (code ").append(BuildConfig.VERSION_CODE)
+          .append(", ").append(BuildConfig.LAZY_JIT ? "Lazy JIT" : "AOT").append(")\n");
+        sb.append("Device: ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL)
+          .append(" (Android ").append(Build.VERSION.RELEASE).append(", API ").append(Build.VERSION.SDK_INT).append(")\n");
+        sb.append("Resolution: ").append(prefs.getBoolean(PREF_FULL_RES, false)
+                ? "Native" : ("max " + GameActivity.RENDER_MAX + "px")).append("\n");
+        sb.append("Vulkan Driver: ").append(VulkanDriverManager.describeActive(this, cfg)).append("\n");
+        sb.append("JIT Cache: ").append(String.format(java.util.Locale.US, "%.1f MB", jitCacheBytes() / 1048576.0)).append("\n\n");
+        File logFile = new File(userDir(this), "runtime.log");
+        if (logFile.isFile() && logFile.length() > 0) {
+            try (RandomAccessFile raf = new RandomAccessFile(logFile, "r")) {
+                long len = raf.length();
+                long start = Math.max(0L, len - 256L * 1024L);
+                raf.seek(start);
+                byte[] buf = new byte[(int) (len - start)];
+                raf.readFully(buf);
+                sb.append("--- runtime.log tail ---\n");
+                for (String line : new String(buf, StandardCharsets.UTF_8).split("\n")) {
+                    if (line.contains("VirtualFree") || line.contains("DeleteCriticalSection")) continue;
+                    sb.append(line).append('\n');
+                }
+            } catch (Throwable ignored) {}
+        }
+        try {
+            Process p = Runtime.getRuntime().exec(new String[]{"logcat", "-d", "-t", "150", "-s", "ninah:V", "NoImNotAHuman:V", "AndroidRuntime:E", "DEBUG:V"});
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+                sb.append("--- logcat ---\n");
+                String line;
+                while ((line = br.readLine()) != null) sb.append(line).append('\n');
+            }
+        } catch (Throwable ignored) {}
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("NoImNotAHuman Log", sb.toString()));
+        Toast.makeText(this, R.string.msg_log_copied, Toast.LENGTH_SHORT).show();
+    }
+
     private void pickPack() {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -222,6 +346,24 @@ public class Launcher extends Activity {
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == PICK_VK_DRIVER && res == RESULT_OK && data != null && data.getData() != null) {
+            Uri doc = data.getData();
+            vkImportBtn.setEnabled(false);
+            new Thread(() -> {
+                String okName = null, err = null;
+                try { okName = VulkanDriverManager.importFromUri(this, PREFS, doc); }
+                catch (Throwable t) { err = t.getMessage(); }
+                final String fName = okName, fErr = err;
+                ui.post(() -> {
+                    vkImportBtn.setEnabled(true);
+                    refreshVulkanDriverUi();
+                    status.setText(fName != null
+                            ? getString(R.string.vk_status_imported, fName)
+                            : getString(R.string.vk_err_import_failed, String.valueOf(fErr)));
+                });
+            }, "ninah-vk-import").start();
+            return;
+        }
         if (req == PICK_PACK && res == RESULT_OK && data != null && data.getData() != null) {
             Uri doc = data.getData();
             try {
