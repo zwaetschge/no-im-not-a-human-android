@@ -30,18 +30,22 @@ import android.widget.Toast;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 
 /** Start screen: where the game data is, importing it, and starting the game. */
 public class Launcher extends Activity {
-    private static final int PICK_FOLDER = 1, PICK_PACK = 2, PICK_VK_DRIVER = 3;
+    private static final int PICK_FOLDER = 1, PICK_PACK = 2, PICK_VK_DRIVER = 3, EXPORT_LOG = 4;
     static final String PREFS = "noimnotahuman";
     static final String PREF_FULL_RES = "full_res";
     private TextView status;
     private ProgressBar bar;
-    private Button play, importBtn, packBtn, vkImportBtn, vkRemoveBtn, copyLogBtn;
+    private Button play, importBtn, packBtn, vkImportBtn, vkRemoveBtn, copyLogBtn, exportLogBtn;
     private Spinner vkSpinner;
     private List<VulkanDriverManager.Option> vkOptions;
     private boolean vkSpinnerBinding = false;
@@ -162,13 +166,22 @@ public class Launcher extends Activity {
             refreshVulkanDriverUi();
             status.setText(R.string.vk_status_removed);
         });
+        vkRow.addView(vkImportBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f));
+        vkRow.addView(vkRemoveBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+        col.addView(vkRow);
+
+        LinearLayout logRow = new LinearLayout(this);
+        logRow.setOrientation(LinearLayout.HORIZONTAL);
+        logRow.setPadding(0, dp(4), 0, 0);
         copyLogBtn = new Button(this);
         copyLogBtn.setText(R.string.btn_copy_log);
         copyLogBtn.setOnClickListener(v -> copyDiagnosticLog());
-        vkRow.addView(vkImportBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f));
-        vkRow.addView(vkRemoveBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.9f));
-        vkRow.addView(copyLogBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.8f));
-        col.addView(vkRow);
+        exportLogBtn = new Button(this);
+        exportLogBtn.setText(R.string.btn_export_log);
+        exportLogBtn.setOnClickListener(v -> startExportLog());
+        logRow.addView(copyLogBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f));
+        logRow.addView(exportLogBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f));
+        col.addView(logRow);
         refreshVulkanDriverUi();
 
         TextView help = new TextView(this);
@@ -290,7 +303,21 @@ public class Launcher extends Activity {
         startActivityForResult(i, PICK_VK_DRIVER);
     }
 
-    private void copyDiagnosticLog() {
+    private static String probeGpuLabel() {
+        try {
+            File f = new File("/sys/class/kgsl/kgsl-3d0/gpu_model");
+            if (f.isFile() && f.canRead()) {
+                try (BufferedReader br = new BufferedReader(new java.io.FileReader(f))) {
+                    String line = br.readLine();
+                    if (line != null && !line.trim().isEmpty()) return line.trim();
+                }
+            }
+        } catch (Throwable ignored) {}
+        String soc = Build.VERSION.SDK_INT >= 31 ? Build.SOC_MODEL : "";
+        return (soc != null && !soc.isEmpty()) ? (Build.HARDWARE + " (" + soc + ")") : Build.HARDWARE;
+    }
+
+    private String buildDiagnosticLog(boolean fullForExport) {
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         VulkanDriverManager.Config cfg = VulkanDriverManager.load(this, PREFS);
         StringBuilder sb = new StringBuilder();
@@ -299,19 +326,21 @@ public class Launcher extends Activity {
           .append(", ").append(BuildConfig.LAZY_JIT ? "Lazy JIT" : "AOT").append(")\n");
         sb.append("Device: ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL)
           .append(" (Android ").append(Build.VERSION.RELEASE).append(", API ").append(Build.VERSION.SDK_INT).append(")\n");
-        sb.append("Resolution: ").append(prefs.getBoolean(PREF_FULL_RES, false)
-                ? "Native" : ("max " + GameActivity.RENDER_MAX + "px")).append("\n");
+        sb.append("GPU: ").append(probeGpuLabel()).append("\n");
         sb.append("Vulkan Driver: ").append(VulkanDriverManager.describeActive(this, cfg)).append("\n");
-        sb.append("JIT Cache: ").append(String.format(java.util.Locale.US, "%.1f MB", jitCacheBytes() / 1048576.0)).append("\n\n");
+        sb.append("Resolution: ").append(prefs.getBoolean(PREF_FULL_RES, false)
+                ? "Native" : ("max " + GameActivity.RENDER_MAX + "px"))
+          .append(" | JIT Cache: ").append(String.format(Locale.US, "%.1f MB", jitCacheBytes() / 1048576.0)).append("\n\n");
         File logFile = new File(userDir(this), "runtime.log");
+        long maxBytes = fullForExport ? (4L * 1024L * 1024L) : (256L * 1024L);
         if (logFile.isFile() && logFile.length() > 0) {
             try (RandomAccessFile raf = new RandomAccessFile(logFile, "r")) {
                 long len = raf.length();
-                long start = Math.max(0L, len - 256L * 1024L);
+                long start = Math.max(0L, len - maxBytes);
                 raf.seek(start);
                 byte[] buf = new byte[(int) (len - start)];
                 raf.readFully(buf);
-                sb.append("--- runtime.log tail ---\n");
+                sb.append(start > 0 ? "--- runtime.log tail ---\n" : "--- runtime.log ---\n");
                 for (String line : new String(buf, StandardCharsets.UTF_8).split("\n")) {
                     if (line.contains("VirtualFree") || line.contains("DeleteCriticalSection")) continue;
                     sb.append(line).append('\n');
@@ -319,16 +348,30 @@ public class Launcher extends Activity {
             } catch (Throwable ignored) {}
         }
         try {
-            Process p = Runtime.getRuntime().exec(new String[]{"logcat", "-d", "-t", "150", "-s", "ninah:V", "NoImNotAHuman:V", "AndroidRuntime:E", "DEBUG:V"});
+            Process p = Runtime.getRuntime().exec(new String[]{"logcat", "-d", "-t", fullForExport ? "300" : "150",
+                    "-s", "ninah:V", "NoImNotAHuman:V", "AndroidRuntime:E", "DEBUG:V"});
             try (BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
                 sb.append("--- logcat ---\n");
                 String line;
                 while ((line = br.readLine()) != null) sb.append(line).append('\n');
             }
         } catch (Throwable ignored) {}
+        return sb.toString();
+    }
+
+    private void copyDiagnosticLog() {
         ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-        if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("NoImNotAHuman Log", sb.toString()));
+        if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("NoImNotAHuman Log", buildDiagnosticLog(false)));
         Toast.makeText(this, R.string.msg_log_copied, Toast.LENGTH_SHORT).show();
+    }
+
+    private void startExportLog() {
+        String ts = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("text/plain");
+        i.putExtra(Intent.EXTRA_TITLE, "no-im-not-a-human-log-" + ts + ".txt");
+        startActivityForResult(i, EXPORT_LOG);
     }
 
     private void pickPack() {
@@ -346,6 +389,30 @@ public class Launcher extends Activity {
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == EXPORT_LOG && res == RESULT_OK && data != null && data.getData() != null) {
+            Uri outUri = data.getData();
+            exportLogBtn.setEnabled(false);
+            new Thread(() -> {
+                String err = null;
+                try (OutputStream os = getContentResolver().openOutputStream(outUri)) {
+                    if (os == null) throw new java.io.IOException("cannot open output stream");
+                    os.write(buildDiagnosticLog(true).getBytes(StandardCharsets.UTF_8));
+                    os.flush();
+                } catch (Throwable t) {
+                    err = t.getMessage();
+                }
+                final String fErr = err;
+                ui.post(() -> {
+                    exportLogBtn.setEnabled(true);
+                    if (fErr == null) {
+                        Toast.makeText(this, R.string.msg_log_exported, Toast.LENGTH_SHORT).show();
+                    } else {
+                        Toast.makeText(this, getString(R.string.err_log_export_failed, fErr), Toast.LENGTH_LONG).show();
+                    }
+                });
+            }, "ninah-log-export").start();
+            return;
+        }
         if (req == PICK_VK_DRIVER && res == RESULT_OK && data != null && data.getData() != null) {
             Uri doc = data.getData();
             vkImportBtn.setEnabled(false);
