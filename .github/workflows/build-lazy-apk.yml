@@ -7,23 +7,10 @@
 name: Build Lazy JIT APK (Clean-Room)
 
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
-    inputs:
-      publish_release:
-        description: 'Also publish/update a GitHub Release with the clean-room Lazy APK'
-        type: boolean
-        required: false
-        default: false
-      release_tag:
-        description: 'Release tag name when publish_release=true (e.g. v0.2.0)'
-        required: false
-        default: 'v0.2.0'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build-lazy-apk:
@@ -84,7 +71,7 @@ jobs:
           cat out/SHA256SUMS.txt
           echo "APK_PATH=$APK" >> "$GITHUB_ENV"
 
-      - name: Upload Lazy JIT APK artifact
+      - name: Upload Lazy JIT APK artifact (verification build only — never overwrites canonical Releases)
         uses: actions/upload-artifact@v4
         with:
           name: noimnotahuman-android-lazy-apk
@@ -93,22 +80,3 @@ jobs:
             out/SHA256SUMS.txt
             out/apksigner_verify.txt
           retention-days: 30
-
-      - name: Publish Clean-Room Lazy JIT Release
-        if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.publish_release == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          if [[ "${{ github.ref }}" == refs/tags/* ]]; then
-            TAG="${{ github.ref_name }}"
-          else
-            TAG="${{ github.event.inputs.release_tag || 'v0.2.0' }}"
-          fi
-          NOTES="Clean-room **Lazy JIT Edition** (~3.8 MiB, zero copyrighted game files or lifted code). Install on Android (\`arm64-v8a\`), import your legally owned PC copy of *No, I'm not a Human* (v1.3.19) in the launcher, and play — x86-64 functions compile on-device via Cranelift ARM64 JIT into a persistent disk cache."
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK_PATH" out/SHA256SUMS.txt --clobber
-          else
-            gh release create "$TAG" "$APK_PATH" out/SHA256SUMS.txt \
-              --title "No, I'm not a Human — Android Lazy JIT ($TAG)" \
-              --notes "$NOTES"
-          fi
